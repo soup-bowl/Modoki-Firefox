@@ -1,0 +1,8 @@
+# Names tools/check_upstream.py should not fail on, one per line:
+#   name   # why it is expected to be missing
+# Use for names Firefox builds at runtime from pieces (so they never appear
+# whole in omni.ja), or rules kept on purpose for older Firefox versions.
+#
+# Broken @imports are written import:<file>.
+
+import:identitybox.css   # never in this repo's history; identitybox_colors.css exists but is unused. Decide whether to import it.

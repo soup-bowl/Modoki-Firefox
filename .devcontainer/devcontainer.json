@@ -10,6 +10,6 @@
 		"ghcr.io/soup-bowl/features/firefox-set:latest": {}
 	},
 	"forwardPorts": [6080],
-	"postCreateCommand": "ff-installer-link $(pwd)/IE6/chrome",
+	"postCreateCommand": "ff-installer-link $(pwd)/IE6/chrome && sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick unzip fonts-dejavu-core",
 	"remoteUser": "root"
 }
