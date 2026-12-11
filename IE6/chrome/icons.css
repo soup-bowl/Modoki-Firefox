@@ -240,3 +240,27 @@ toolbar:not(#TabsToolbar) #stop-reload-button[animate] > #reload-button[displays
 	fill: unset !important;
 }
 
+
+/* FF 163+: toolbar button icons are drawn by an inner
+   <image class="toolbarbutton-icon-image"> inside <box class="toolbarbutton-icon">.
+   Firefox sets only that image's width (16px), and the box stretches its height,
+   which squashes the theme's 30-32px sprites. Size it the way the old <image>
+   was: the sprite's natural size, except for the two buttons whose icon had a
+   fixed size. Only in toolbars: the customize palette keeps Firefox's 16px icons,
+   as before. Older Firefox has no inner image, so these rules don't match there. */
+toolbar .toolbarbutton-1 > .toolbarbutton-icon > .toolbarbutton-icon-image,
+toolbar .toolbarbutton-1 > .toolbarbutton-badge-stack > .toolbarbutton-icon > .toolbarbutton-icon-image {
+	width: auto !important;
+	height: auto !important;
+}
+
+#sidebar-button .toolbarbutton-icon-image {
+	width: 16px !important;
+	height: 16px !important;
+}
+
+/* The box is 24px with 3px padding (see #tabs-newtab-button above). */
+#tabs-newtab-button .toolbarbutton-icon-image {
+	width: 18px !important;
+	height: 18px !important;
+}

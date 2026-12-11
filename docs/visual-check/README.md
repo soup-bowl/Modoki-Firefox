@@ -8,3 +8,5 @@ used by any check and can be regenerated at any time.
 - `toolbar-by-build.png`: the navigation toolbar in ESR 153, Release 162, Beta 163 and Nightly 164
 - `diff-release-vs-beta.png`: what `tools/compare.py release beta` highlights. From Firefox 163
   the toolbar button icons render squashed.
+- `fix-163-toolbar-icons.png`: the toolbar before and after the Firefox 163 squashed-icon fix
+  (`tools/snap.py <build> --theme-dir <fix branch>/IE6/chrome`)

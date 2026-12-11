@@ -6,7 +6,7 @@ name: Visual check against Firefox builds
 # Screenshots are only ever compared with others taken on the same runner
 # (the committed tests/baseline/ is for the Claude cloud environment; a
 # GitHub runner renders text slightly differently):
-#   - pushes / PRs: Release with the previous theme vs the new theme
+#   - pushes / PRs: Release and Beta with the previous theme vs the new theme
 #     (shows what a change did to the look; informational)
 #   - scheduled runs: this run vs the last run with the same theme, kept in
 #     the Actions cache. If a Release or Beta update changed the look, the run
@@ -62,7 +62,7 @@ jobs:
             echo "ver_$b=$(python3 -c "import json;print(json.load(open('out/screens/$b/result.json'))['version'])")" >> "$GITHUB_OUTPUT"
           done
 
-      - name: Before/after this change (Release)
+      - name: Before/after this change (Release and Beta)
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         continue-on-error: true
         env:
@@ -72,9 +72,12 @@ jobs:
             BASE=$(git rev-parse HEAD~1)
           fi
           git worktree add -q /tmp/base "$BASE"
-          python3 tools/snap.py release --theme-dir /tmp/base/IE6/chrome --out out/before 2>&1 | tail -3
-          { echo "=== Release: theme at ${BASE:0:7} vs this change ==="
-            python3 tools/compare.py out/before/release release || true; } | tee out/change.txt
+          python3 tools/snap.py $WATCHED --theme-dir /tmp/base/IE6/chrome --out out/before 2>&1 | grep -v '✓'
+          : > out/change.txt
+          for b in $WATCHED; do
+            { echo "=== $b: theme at ${BASE:0:7} vs this change ==="
+              python3 tools/compare.py "out/before/$b" "$b" || true; } | tee -a out/change.txt
+          done
 
       - name: Restore last scheduled run's screenshots
         id: prev

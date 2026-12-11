@@ -48,6 +48,15 @@ def changed_pixels(a: Path, b: Path, fuzz: str) -> int:
         return -1   # different sizes etc.
 
 
+def changed_box(a: Path, b: Path, fuzz: str) -> str:
+    """Bounding box of the changed pixels as WxH+X+Y, to say *where* without an image."""
+    p = subprocess.run(
+        ["convert", str(a), str(b), "-compose", "difference", "-composite", "-fuzz", fuzz,
+         "-fill", "black", "-opaque", "black", "-threshold", "0", "-trim", "-format", "%wx%h%O", "info:"],
+        capture_output=True, text=True)
+    return p.stdout.strip().replace("+-", "-") or "?"
+
+
 def diff_image(a: Path, b: Path, out: Path, la: str, lb: str, fuzz: str):
     tmp = out.with_suffix(".mask.png")
     subprocess.run(["compare", "-fuzz", fuzz, "-highlight-color", "red", "-lowlight-color", "white",
@@ -91,7 +100,8 @@ def main():
         if n == -1 or n > args.threshold:
             differs = True
             diff_image(pa, pb, out / f"{s}.png", la, lb, args.fuzz)
-            rows.append((s, n, f"out/diff/{out.name}/{s}.png"))
+            box = changed_box(pa, pb, args.fuzz) if n != -1 else "?"
+            rows.append((s, n, f"area {box:<18} out/diff/{out.name}/{s}.png"))
         else:
             rows.append((s, n, "same"))
     for s, n, note in sorted(rows, key=lambda r: -(r[1] or 0)):
