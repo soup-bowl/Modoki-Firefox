@@ -65,6 +65,16 @@ This theme comes with a [counterpart Devcontainer](https://containers.dev/) that
 
 [There is a blog post about the Devcontainer integration](https://soupbowl.io/2025/01/test-firefox-variants/), if you wish to try this on a theme of your own.
 
+### Automated checks
+
+`tools/check.sh` downloads Firefox ESR, Release, Beta and Nightly, then:
+
+* checks every id, class and variable the CSS targets still exists in each build (`tools/check_upstream.py`)
+* screenshots the themed UI in 11 states per build (`tools/snap.py`)
+* diffs the screenshots against `tests/baseline/` and across builds (`tools/compare.py`).
+
+It needs Python 3, `xvfb`, `imagemagick` and `unzip`. A GitHub Action shows a before/after of every theme change, and twice a week opens an issue when a Firefox Release or Beta update changes the look or removes something the CSS styles. See [CLAUDE.md](CLAUDE.md) for the maintenance workflow.
+
 ## 🌟 Credits
 
 * Inspired by **[Modern Modoki theme][mm]**, itself inspired by **Netscape Navigator**.

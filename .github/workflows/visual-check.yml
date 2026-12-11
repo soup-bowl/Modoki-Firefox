@@ -1,0 +1,176 @@
+name: Visual check against Firefox builds
+
+# Screenshots the theme in Firefox ESR, Release, Beta and Nightly and checks
+# that what the CSS targets still exists upstream.
+#
+# Screenshots are only ever compared with others taken on the same runner
+# (the committed tests/baseline/ is for the Claude cloud environment; a
+# GitHub runner renders text slightly differently):
+#   - pushes / PRs: Release with the previous theme vs the new theme
+#     (shows what a change did to the look; informational)
+#   - scheduled runs: this run vs the last run with the same theme, kept in
+#     the Actions cache. If a Release or Beta update changed the look, the run
+#     fails and opens (or updates) an "upstream-break" issue.
+
+on:
+  schedule:
+    - cron: "17 4 * * 2,5"
+  workflow_dispatch:
+  pull_request:
+    paths: ["IE6/**", "tools/**", ".github/workflows/visual-check.yml"]
+  push:
+    paths: ["IE6/**", "tools/**", ".github/workflows/visual-check.yml"]
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  BUILDS: esr release beta nightly
+  WATCHED: release beta   # builds whose updates are reported on scheduled runs
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # the previous commit's theme, for before/after
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xvfb imagemagick unzip fonts-dejavu-core
+
+      - name: Download Firefox builds
+        run: tools/fetch-firefox.sh $BUILDS
+
+      - name: Upstream names
+        id: upstream
+        continue-on-error: true
+        run: |
+          set -o pipefail; mkdir -p out
+          python3 tools/check_upstream.py --json out/upstream.json $BUILDS 2>&1 | tee out/upstream.txt
+
+      - name: Screenshots
+        id: snap
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 tools/snap.py $BUILDS 2>&1 | tee out/snap.txt
+          for b in $BUILDS; do
+            echo "ver_$b=$(python3 -c "import json;print(json.load(open('out/screens/$b/result.json'))['version'])")" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Before/after this change (Release)
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git rev-parse HEAD~1)
+          fi
+          git worktree add -q /tmp/base "$BASE"
+          python3 tools/snap.py release --theme-dir /tmp/base/IE6/chrome --out out/before 2>&1 | tail -3
+          { echo "=== Release: theme at ${BASE:0:7} vs this change ==="
+            python3 tools/compare.py out/before/release release || true; } | tee out/change.txt
+
+      - name: Restore last scheduled run's screenshots
+        id: prev
+        uses: actions/cache/restore@v5
+        with:
+          path: prev/
+          key: screens-${{ hashFiles('IE6/**', 'tools/snap.py', 'tools/marionette.py') }}-${{ steps.snap.outputs.ver_release }}-${{ steps.snap.outputs.ver_beta }}
+          restore-keys: screens-${{ hashFiles('IE6/**', 'tools/snap.py', 'tools/marionette.py') }}-
+
+      - name: Did a Firefox update change the look?
+        id: drift
+        continue-on-error: true
+        run: |
+          rc=0
+          : > out/drift.txt
+          for b in $WATCHED; do
+            [ -f "prev/$b/result.json" ] || { echo "$b: no earlier screenshots with this theme yet" >> out/drift.txt; continue; }
+            { echo "=== $b: last run vs now ==="
+              python3 tools/compare.py "prev/$b" "$b"; } >> out/drift.txt || rc=1
+          done
+          cat out/drift.txt
+          exit $rc
+
+      - name: Keep these screenshots for the next run
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          rm -rf prev && mkdir prev
+          for b in $WATCHED; do cp -r "out/screens/$b" prev/; done
+
+      - name: Save screenshots
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.prev.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: prev/
+          key: ${{ steps.prev.outputs.cache-primary-key }}
+
+      - name: Cross-build differences (informational)
+        run: |
+          for b in $BUILDS; do
+            [ "$b" = release ] && continue
+            { echo "=== release vs $b ==="; python3 tools/compare.py release "$b" || true; } >> out/builds.txt
+          done
+
+      - name: Report
+        id: report
+        if: always()
+        run: |
+          {
+            cat out/upstream.txt 2>/dev/null
+            echo; grep -v '✓' out/snap.txt 2>/dev/null
+            echo; cat out/change.txt 2>/dev/null
+            echo; cat out/drift.txt 2>/dev/null
+            echo; cat out/builds.txt 2>/dev/null
+          } | grep -v '^      ' | grep -v ' 0 px  same$' > out/report.txt
+          {
+            echo '## Modoki visual check'
+            echo 'Screenshots and diff images are in the **modoki-screens** artifact.'
+            echo '```'; cat out/report.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=false
+          for o in "${{ steps.upstream.outcome }}" "${{ steps.snap.outcome }}"; do [ "$o" = failure ] && failed=true; done
+          [ "${{ github.event_name }}" = schedule ] && [ "${{ steps.drift.outcome }}" = failure ] && failed=true
+          # Also as an annotation: shown on the run page and readable through the checks API.
+          level=notice; $failed && level=error
+          echo "::${level} title=Modoki visual check::$(head -150 out/report.txt | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: modoki-screens
+          path: out/
+          retention-days: 30
+
+      - name: Report breakage as an issue
+        if: steps.report.outputs.failed == 'true' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create upstream-break --color d93f0b \
+            --description "Found by the scheduled visual check" 2>/dev/null || true
+          {
+            echo "The scheduled visual check failed: $RUN_URL"
+            echo "Screenshots and diffs: the **modoki-screens** artifact of that run."
+            echo '```'; head -150 out/report.txt; echo '```'
+          } > body.md
+          num=$(gh issue list --label upstream-break --state open --json number --jq '.[0].number')
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body-file body.md
+          else
+            gh issue create --title "Visual check: Firefox upstream change broke the theme" \
+              --label upstream-break --body-file body.md
+          fi
+
+      - name: Fail if a check failed
+        if: steps.report.outputs.failed == 'true'
+        run: exit 1
