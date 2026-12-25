@@ -100,3 +100,54 @@
 #identity-box {
 	padding-inline-start: 4px !important;
 }
+
+/* ESR 153+ (unified search button, new search bar): the engine switcher is a
+   <moz-button>. Its inner button is only reachable as ::part(button), and
+   ::part() rules from userChrome.css (a user-origin sheet) are ignored. So
+   style the host element, which is ordinary light DOM, and make the inner
+   part transparent through the --button-* variables it inherits. */
+.searchmode-switcher {
+	--button-border-radius: 0 !important;
+	--button-border: none !important;
+	--button-padding: 0 4px !important;
+	/* ESR 153 uses the plain variables, FF 162+ the -muted ones. */
+	--button-background-color: transparent !important;
+	--button-background-color-hover: transparent !important;
+	--button-background-color-active: transparent !important;
+	--button-background-color-selected: transparent !important;
+	--button-text-color: #000 !important;
+	--button-background-color-muted: transparent !important;
+	--button-background-color-muted-hover: transparent !important;
+	--button-background-color-muted-active: transparent !important;
+	--button-background-color-muted-selected: transparent !important;
+	--button-text-color-muted: #000 !important;
+	--button-text-color-muted-hover: #000 !important;
+	--button-text-color-muted-active: #000 !important;
+	--button-text-color-muted-selected: #000 !important;
+	background: linear-gradient(180deg, rgb(221, 227, 235) 0%, rgb(177, 189, 201) 100%) !important;
+	border-right: 1px solid #5d616e !important;
+	border-radius: 0 !important;
+	height: auto !important;
+	align-self: stretch !important;
+	margin-block: 1px !important;
+	margin-inline: -3px 5px !important;
+}
+
+/* The search bar has no identity box before the switcher. */
+#searchbar-new .searchmode-switcher {
+	margin-inline-start: 1px !important;
+}
+
+/* Its input box is rounded and clips, which would round the switcher too. */
+#searchbar-new .urlbar-input-container {
+	border-radius: 0 !important;
+}
+
+.searchmode-switcher:hover {
+	background: linear-gradient(180deg, rgb(236, 240, 245) 0%, rgb(196, 206, 216) 100%) !important;
+}
+
+.searchmode-switcher:hover:active,
+.searchmode-switcher[open] {
+	background: linear-gradient(180deg, rgb(177, 189, 201) 0%, rgb(221, 227, 235) 100%) !important;
+}
